@@ -1,0 +1,1 @@
+{% extends 'academy/base.html' %}{% block content %}<section class="success"><div class="success-icon">✓</div><h1>Application submitted</h1><p>Your application has been received by Bengal Padma Art Academy.</p><p>Application number: <b>{{ application_no|default:"Please contact the academy" }}</b></p><a class="btn" href="{% url 'home' %}">Back to home</a></section>{% endblock %}

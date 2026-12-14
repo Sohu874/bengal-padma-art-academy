@@ -1,0 +1,8 @@
+{% load static %}
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>{% block title %}Bengal Padma Art Academy{% endblock %}</title><link rel="stylesheet" href="{% static 'academy/site.css' %}"></head>
+<body><header class="top"><a class="brand" href="{% url 'home' %}"><span class="lotus">✿</span><span><b>BENGAL PADMA</b><small>ART ACADEMY</small></span></a>
+<nav><a href="{% url 'home' %}">Home</a><a href="{% url 'events' %}">Events</a><a href="{% url 'competitions' %}">Competitions</a><a href="{% url 'schedule' %}">Classes</a><a href="{% url 'exams' %}">Exams</a><a href="{% url 'notices' %}">Notices</a><a href="{% url 'gallery' %}">Gallery</a><a class="nav-cta" href="{% url 'admission' %}">Apply for Admission</a></nav></header>
+{% if messages %}<div class="messages">{% for message in messages %}<p class="message">{{ message }}</p>{% endfor %}</div>{% endif %}
+<main>{% block content %}{% endblock %}</main>
+<footer><div><h3>Bengal Padma Art Academy</h3><p>Art • Culture • Creativity</p><p>Mahadebpur, Near Bridge, Nagarukhra, Haringhata, Nadia, West Bengal – 741257</p><p>Phone: <a href="tel:8972928108">8972928108</a></p></div><div><h4>Quick links</h4><a href="{% url 'admission' %}">Admissions</a><a href="{% url 'notices' %}">Notice Board</a><a href="{% url 'student_signup' %}">Student Account</a><a href="/admin/">Principal Admin</a></div><p class="copyright">© {% now "Y" %} Bengal Padma Art Academy</p></footer></body></html>

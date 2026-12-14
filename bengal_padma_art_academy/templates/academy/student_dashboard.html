@@ -1,0 +1,85 @@
+
+{% extends 'academy/base.html' %}
+
+{% block content %}
+
+<section class="page-head">
+    <span class="eyebrow">STUDENT PORTAL</span>
+    <h1>Welcome, {{ student.full_name }}</h1>
+    <p>{{ student.student_id }} · {{ student.course }}</p>
+    <a href="{% url 'logout' %}">Log out</a>
+</section>
+
+<section class="section">
+    <div class="section-head">
+        <h2>Your Fee Structure</h2>
+    </div>
+
+    <div class="grid">
+        <div class="card">
+            <h3>Admission Fee</h3>
+            <h2>₹500</h2>
+            <p>One-time payment</p>
+        </div>
+
+        <div class="card">
+            <h3>Monthly Tuition Fee</h3>
+            <h2>₹200</h2>
+            <p>Payable every month after classes begin</p>
+        </div>
+    </div>
+</section>
+
+<section class="section">
+    <div class="section-head">
+        <h2>Your Fee Records</h2>
+    </div>
+
+    <div class="table-wrap">
+        <table>
+            <tr>
+                <th>Fee Type</th>
+                <th>Period</th>
+                <th>Amount</th>
+                <th>Status</th>
+                <th>Receipt / Action</th>
+            </tr>
+
+            {% for p in payments %}
+            <tr>
+                <td>{{ p.fee_type }}</td>
+                <td>{{ p.period }}</td>
+                <td>₹{{ p.amount }}</td>
+
+                <td>
+                    <span class="status {{ p.status|lower }}">
+                        {{ p.status }}
+                    </span>
+                </td>
+
+                <td>
+                    {% if p.status == 'Paid' %}
+                        <a href="{% url 'receipt' p.pk %}">
+                            Download Receipt
+                        </a>
+                    {% else %}
+                        <a href="{% url 'pay_fee' p.pk %}">
+                            Pay Online
+                        </a>
+                    {% endif %}
+                </td>
+            </tr>
+
+            {% empty %}
+            <tr>
+                <td colspan="5">
+                    No fee records available yet.
+                    Please contact the principal.
+                </td>
+            </tr>
+            {% endfor %}
+        </table>
+    </div>
+</section>
+
+{% endblock %}

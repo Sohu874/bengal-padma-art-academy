@@ -1,0 +1,255 @@
+
+{% extends 'academy/base.html' %}
+
+{% block content %}
+
+<section class="page-head">
+    <span class="eyebrow">RESTRICTED ADMINISTRATION</span>
+    <h1>Principal Dashboard</h1>
+    <p>
+        Signed in as {{ request.user.username }}.
+        <a href="/admin/">Open full content management</a>
+    </p>
+</section>
+
+<section class="section">
+    <div class="stats">
+        <div class="stat">
+            <b>{{ students.count }}</b>
+            <span>Admitted Students</span>
+        </div>
+
+        <div class="stat">
+            <b>{{ applicants.count }}</b>
+            <span>Recent Applications</span>
+        </div>
+
+        <div class="stat">
+            <b>{{ paid_total }}</b>
+            <span>Paid Fee Records</span>
+        </div>
+
+        <div class="stat">
+            <b>{{ pending_total }}</b>
+            <span>Pending Fee Records</span>
+        </div>
+    </div>
+</section>
+
+<!-- MONTHLY FEE GENERATION -->
+<section class="section">
+    <h2>Monthly Fee Management</h2>
+
+    <div class="form-card compact">
+        <p>
+            Monthly tuition fee: <strong>₹200 per student</strong>
+        </p>
+
+        <p>
+            Admission fee: <strong>₹500 one-time</strong>
+        </p>
+
+        <p>
+            This action creates the current month's pending fee
+            for active students whose class start date has arrived.
+            Existing records for that month will not be duplicated
+            by this operation.
+        </p>
+
+        <form method="post" action="{% url 'generate_monthly_fees' %}">
+            {% csrf_token %}
+            <button class="btn" type="submit">
+                Generate Current Month's Fees
+            </button>
+        </form>
+    </div>
+</section>
+
+<!-- ADMISSION APPLICATIONS -->
+<section class="section">
+    <h2>Admission Applications</h2>
+
+    <div class="table-wrap">
+        <table>
+            <tr>
+                <th>Application</th>
+                <th>Name</th>
+                <th>Course</th>
+                <th>Phone</th>
+                <th>Status / Action</th>
+            </tr>
+
+            {% for a in applicants %}
+            <tr>
+                <td>{{ a.application_no }}</td>
+                <td>{{ a.full_name }}</td>
+                <td>{{ a.course }}</td>
+                <td>{{ a.phone }}</td>
+                <td>
+                    {{ a.status }}
+
+                    {% if a.status == 'Pending' %}
+                    <form class="inline" method="post"
+                          action="{% url 'decide_applicant' a.pk 'approve' %}">
+                        {% csrf_token %}
+                        <button class="mini">Approve</button>
+                    </form>
+
+                    <form class="inline" method="post"
+                          action="{% url 'decide_applicant' a.pk 'reject' %}">
+                        {% csrf_token %}
+                        <button class="mini danger">Reject</button>
+                    </form>
+                    {% endif %}
+                </td>
+            </tr>
+
+            {% empty %}
+            <tr>
+                <td colspan="5">No applications yet.</td>
+            </tr>
+            {% endfor %}
+        </table>
+    </div>
+</section>
+
+<!-- OFFLINE PAYMENT -->
+<section class="section">
+    <h2>Record Offline Payment</h2>
+
+    <form class="form-card compact"
+          method="post"
+          action="{% url 'offline_payment' %}">
+
+        {% csrf_token %}
+
+        <p>
+            <label>Student</label>
+            <select name="student" required>
+                {% for s in students %}
+                <option value="{{ s.pk }}">
+                    {{ s.student_id }} — {{ s.full_name }}
+                </option>
+                {% endfor %}
+            </select>
+        </p>
+
+        <p>
+            <label>Fee Type</label>
+            <select name="fee_type" required>
+                <option value="Admission">Admission Fee</option>
+                <option value="Monthly">Monthly Tuition Fee</option>
+            </select>
+        </p>
+
+        <p>
+            <label>Amount (₹)</label>
+            <input type="number" name="amount"
+                   min="1" step="0.01" required>
+        </p>
+
+        <p>
+            <label>Fee Period / Note</label>
+            <input name="period"
+                   placeholder="e.g. January 2027">
+        </p>
+
+        <p>
+            <label>Payment Method</label>
+            <select name="method" required>
+                <option value="Cash">Cash</option>
+                <option value="Bank Transfer">Bank Transfer</option>
+                <option value="UPI">UPI (Offline Recorded)</option>
+                <option value="Other">Other</option>
+            </select>
+        </p>
+
+        <button class="btn" type="submit">
+            Mark as Paid
+        </button>
+    </form>
+</section>
+
+<!-- ADMITTED STUDENTS -->
+<section class="section">
+    <h2>Admitted Students</h2>
+
+    <div class="table-wrap">
+        <table>
+            <tr>
+                <th>Student ID</th>
+                <th>Name</th>
+                <th>Course</th>
+                <th>Phone</th>
+                <th>Class Start Date</th>
+                <th>Status</th>
+            </tr>
+
+            {% for s in students %}
+            <tr>
+                <td>{{ s.student_id }}</td>
+                <td>{{ s.full_name }}</td>
+                <td>{{ s.course }}</td>
+                <td>{{ s.phone }}</td>
+                <td>
+                    {{ s.class_start_date|default:"Not set" }}
+                </td>
+                <td>
+                    {% if s.active %}
+                        Active
+                    {% else %}
+                        Inactive
+                    {% endif %}
+                </td>
+            </tr>
+
+            {% empty %}
+            <tr>
+                <td colspan="6">No admitted students yet.</td>
+            </tr>
+            {% endfor %}
+        </table>
+    </div>
+
+    <p>
+        To set or change a student's class start date,
+        open the <a href="/admin/academy/student/">Student management</a>
+        section in Django administration.
+    </p>
+</section>
+
+<!-- RECENT FEE TRANSACTIONS -->
+<section class="section">
+    <h2>Recent Fee Transactions</h2>
+
+    <div class="table-wrap">
+        <table>
+            <tr>
+                <th>Student</th>
+                <th>Fee Type</th>
+                <th>Period</th>
+                <th>Amount</th>
+                <th>Status</th>
+                <th>Receipt</th>
+            </tr>
+
+            {% for p in payments %}
+            <tr>
+                <td>{{ p.student.full_name }}</td>
+                <td>{{ p.fee_type }}</td>
+                <td>{{ p.period }}</td>
+                <td>₹{{ p.amount }}</td>
+                <td>{{ p.status }}</td>
+                <td>{{ p.receipt_no|default:"—" }}</td>
+            </tr>
+
+            {% empty %}
+            <tr>
+                <td colspan="6">No payments yet.</td>
+            </tr>
+            {% endfor %}
+        </table>
+    </div>
+</section>
+
+{% endblock %}
