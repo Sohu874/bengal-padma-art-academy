@@ -6,12 +6,14 @@ from decimal import Decimal, InvalidOperation
 from io import BytesIO
 from functools import wraps
 
+from PIL import Image, UnidentifiedImageError
+
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth import authenticate, login, logout
 from django.contrib.auth.decorators import user_passes_test
 from django.contrib.auth.models import User
-from django.db import transaction
+from django.db import transaction, IntegrityError
 from django.http import HttpResponse, HttpResponseBadRequest
 from django.shortcuts import render, redirect, get_object_or_404
 from django.utils import timezone
@@ -29,6 +31,8 @@ from .models import (
     ExamRoutine,
     GalleryImage,
     FeePayment,
+    AcademyPaymentSettings,
+    BankTransferSubmission,
 )
 
 from .forms import (
@@ -120,11 +124,19 @@ def student_signup(request):
     if request.method == "POST" and form.is_valid():
         data = form.cleaned_data
 
-        student = Student.objects.get(
+        student = get_object_or_404(
+            Student,
             student_id=data["student_id"],
             phone=data["phone"],
             active=True,
         )
+
+        if student.user:
+            messages.error(
+                request,
+                "An account already exists for this student."
+            )
+            return redirect("login")
 
         user = User.objects.create_user(
             username=data["username"],
@@ -157,7 +169,10 @@ def student_login(request):
             login(request, user)
             return redirect("student_dashboard")
 
-        error = "Login details are incorrect or this account is not a student account."
+        error = (
+            "Login details are incorrect or this account "
+            "is not a student account."
+        )
 
     return render(request, "academy/login.html", {"error": error})
 
@@ -190,7 +205,6 @@ def student_dashboard(request):
     student = request.user.academy_profile
     today = timezone.localdate()
 
-    # Create this month's ₹200 fee only after classes start.
     if (
         student.active
         and student.class_start_date
@@ -209,14 +223,20 @@ def student_dashboard(request):
         )
 
     payments = student.payments.all().order_by("-created_at")
+    payment_settings = AcademyPaymentSettings.objects.first()
+
+    bank_submissions = BankTransferSubmission.objects.filter(
+        fee_payment__student=student
+    ).select_related("fee_payment").order_by("-submitted_at")
 
     return render(request, "academy/student_dashboard.html", {
         "student": student,
         "payments": payments,
+        "payment_settings": payment_settings,
+        "bank_submissions": bank_submissions,
     })
 
 
-# Retained for compatibility with the existing website.
 @student_required
 def create_fee(request):
     student = request.user.academy_profile
@@ -232,6 +252,101 @@ def create_fee(request):
         "form": form,
         "heading": "Add Fee Due",
     })
+
+
+# --------------------------------------------------
+# STUDENT: BANK TRANSFER / UPI SUBMISSION
+# --------------------------------------------------
+
+@student_required
+def submit_bank_transfer(request, pk):
+    student = request.user.academy_profile
+
+    fee = get_object_or_404(
+        FeePayment,
+        pk=pk,
+        student=student,
+        status="Pending",
+    )
+
+    if request.method != "POST":
+        return redirect("student_dashboard")
+
+    utr_number = request.POST.get("utr_number", "").strip()
+    student_note = request.POST.get("student_note", "").strip()
+    screenshot = request.FILES.get("screenshot")
+
+    if not utr_number:
+        messages.error(request, "Please enter your UTR or transaction reference number.")
+        return redirect("student_dashboard")
+
+    if len(utr_number) > 100:
+        messages.error(request, "The UTR number is too long.")
+        return redirect("student_dashboard")
+
+    if BankTransferSubmission.objects.filter(
+        fee_payment=fee,
+        status="Pending",
+    ).exists():
+        messages.error(
+            request,
+            "A bank-transfer submission for this fee is already awaiting verification."
+        )
+        return redirect("student_dashboard")
+
+    if BankTransferSubmission.objects.filter(
+        utr_number=utr_number
+    ).exists():
+        messages.error(
+            request,
+            "This UTR number has already been submitted."
+        )
+        return redirect("student_dashboard")
+
+    if screenshot:
+        if screenshot.size > 5 * 1024 * 1024:
+            messages.error(request, "Screenshot must be smaller than 5 MB.")
+            return redirect("student_dashboard")
+
+        try:
+            image = Image.open(screenshot)
+            image.verify()
+            screenshot.seek(0)
+        except (UnidentifiedImageError, OSError, ValueError):
+            messages.error(
+                request,
+                "Please upload a valid JPG, PNG or WebP image."
+            )
+            return redirect("student_dashboard")
+
+        if image.format not in ["JPEG", "PNG", "WEBP"]:
+            messages.error(
+                request,
+                "Only JPG, PNG and WebP screenshots are accepted."
+            )
+            return redirect("student_dashboard")
+
+    try:
+        BankTransferSubmission.objects.create(
+            fee_payment=fee,
+            utr_number=utr_number,
+            screenshot=screenshot,
+            student_note=student_note,
+            status="Pending",
+        )
+    except IntegrityError:
+        messages.error(
+            request,
+            "This UTR number has already been submitted."
+        )
+        return redirect("student_dashboard")
+
+    messages.success(
+        request,
+        "Payment reference submitted. The Principal must verify it before your fee is marked Paid."
+    )
+
+    return redirect("student_dashboard")
 
 
 # --------------------------------------------------
@@ -251,7 +366,7 @@ def pay_fee(request, pk):
         messages.error(
             request,
             "Online payments are not configured yet. "
-            "Please contact the principal or pay offline.",
+            "Please contact the principal or pay by bank transfer."
         )
         return redirect("student_dashboard")
 
@@ -283,7 +398,8 @@ def pay_fee(request, pk):
     except Exception:
         messages.error(
             request,
-            "Unable to start online payment. Please try again or contact the principal.",
+            "Unable to start online payment. "
+            "Please try again or contact the principal."
         )
         return redirect("student_dashboard")
 
@@ -359,7 +475,8 @@ def receipt(request, pk):
     pdf.drawString(
         55,
         770,
-        "Mahadebpur, Near Bridge, Nagarukhra, Haringhata, Nadia, WB - 741257",
+        "Mahadebpur, Near Bridge, Nagarukhra, "
+        "Haringhata, Nadia, WB - 741257",
     )
 
     pdf.line(55, 755, 540, 755)
@@ -397,7 +514,11 @@ def receipt(request, pk):
     pdf.drawString(65, y - 35, "PAID - Thank you.")
 
     pdf.setFont("Helvetica-Oblique", 9)
-    pdf.drawString(65, y - 60, "This is a computer-generated receipt.")
+    pdf.drawString(
+        65,
+        y - 60,
+        "This is a computer-generated receipt."
+    )
 
     pdf.showPage()
     pdf.save()
@@ -424,15 +545,78 @@ def principal_required(view):
     )(view)
 
 
+
 @principal_required
 def principal_dashboard(request):
     return render(request, "academy/principal_dashboard.html", {
         "applicants": Applicant.objects.all().order_by("-submitted_at")[:12],
+
         "students": Student.objects.all().order_by("full_name"),
+
         "payments": FeePayment.objects.all().order_by("-created_at")[:15],
+
         "paid_total": FeePayment.objects.filter(status="Paid").count(),
+
         "pending_total": FeePayment.objects.filter(status="Pending").count(),
+
+        "bank_submissions": BankTransferSubmission.objects.select_related(
+            "fee_payment",
+            "fee_payment__student",
+            "reviewed_by",
+        ).order_by("-submitted_at"),
     })
+
+
+
+# --------------------------------------------------
+# PRINCIPAL: BANK AND UPI PAYMENT SETTINGS
+# --------------------------------------------------
+
+@principal_required
+def principal_payment_settings(request):
+    payment_settings, created = (
+        AcademyPaymentSettings.objects.get_or_create(pk=1)
+    )
+
+    if request.method == "POST":
+        payment_settings.account_holder_name = (
+            request.POST.get("account_holder_name", "").strip()
+        )
+        payment_settings.bank_name = (
+            request.POST.get("bank_name", "").strip()
+        )
+        payment_settings.account_number = (
+            request.POST.get("account_number", "").strip()
+        )
+        payment_settings.ifsc_code = (
+            request.POST.get("ifsc_code", "").strip().upper()
+        )
+        payment_settings.branch_name = (
+            request.POST.get("branch_name", "").strip()
+        )
+        payment_settings.upi_id = (
+            request.POST.get("upi_id", "").strip()
+        )
+        payment_settings.payment_instructions = (
+            request.POST.get("payment_instructions", "").strip()
+        )
+
+        if request.FILES.get("qr_code"):
+            payment_settings.qr_code = request.FILES["qr_code"]
+
+        payment_settings.save()
+
+        messages.success(
+            request,
+            "Bank and UPI payment settings saved successfully."
+        )
+        return redirect("principal_payment_settings")
+
+    return render(
+        request,
+        "academy/principal_payment_settings.html",
+        {"payment_settings": payment_settings},
+    )
 
 
 # --------------------------------------------------
@@ -471,7 +655,8 @@ def generate_monthly_fees(request):
 
     messages.success(
         request,
-        f"{created_count} monthly fee record(s) generated for {current_period}.",
+        f"{created_count} monthly fee record(s) generated "
+        f"for {current_period}.",
     )
 
     return redirect("principal_dashboard")
@@ -574,5 +759,62 @@ def offline_payment(request):
         request,
         f"Offline payment recorded successfully. Receipt: {fee.receipt_no}",
     )
+
+    return redirect("principal_dashboard")
+
+@principal_required
+def review_bank_transfer(request, pk, decision):
+    if request.method != "POST":
+        return redirect("principal_dashboard")
+
+    if decision not in ["approve", "reject"]:
+        messages.error(request, "Invalid verification decision.")
+        return redirect("principal_dashboard")
+
+    with transaction.atomic():
+        submission = get_object_or_404(
+            BankTransferSubmission.objects.select_for_update(),
+            pk=pk,
+        )
+
+        if submission.status != "Pending":
+            messages.warning(request, "This submission has already been reviewed.")
+            return redirect("principal_dashboard")
+
+        fee = FeePayment.objects.select_for_update().get(
+            pk=submission.fee_payment_id
+        )
+
+        if fee.status != "Pending":
+            messages.warning(request, "This fee is no longer pending.")
+            return redirect("principal_dashboard")
+
+        submission.reviewed_by = request.user
+        submission.reviewed_at = timezone.now()
+
+        if decision == "approve":
+            submission.status = "Approved"
+            fee.status = "Paid"
+            fee.method = "Bank Transfer"
+            fee.gateway_payment_id = submission.utr_number
+            fee.save()
+
+            messages.success(
+                request,
+                "Bank transfer approved. Fee marked as paid.",
+            )
+
+        else:
+            submission.status = "Rejected"
+            submission.principal_note = (
+                request.POST.get("principal_note", "").strip()
+            )
+
+            messages.warning(
+                request,
+                "Bank transfer rejected. The student can submit again.",
+            )
+
+        submission.save()
 
     return redirect("principal_dashboard")

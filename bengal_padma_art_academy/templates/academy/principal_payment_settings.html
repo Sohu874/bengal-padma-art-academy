@@ -1,0 +1,82 @@
+
+{% extends 'academy/base.html' %}
+
+{% block content %}
+<section class="page-head">
+    <span class="eyebrow">PRINCIPAL ADMINISTRATION</span>
+    <h1>Bank & UPI Payment Settings</h1>
+    <p>Manage the academy's payment receiving details.</p>
+</section>
+
+<section class="section">
+    <form method="POST" enctype="multipart/form-data">
+        {% csrf_token %}
+
+        <h2>Bank Account Details</h2>
+
+        <p>
+            <label>Account Holder Name</label><br>
+            <input type="text" name="account_holder_name"
+                   value="{{ payment_settings.account_holder_name }}">
+        </p>
+
+        <p>
+            <label>Bank Name</label><br>
+            <input type="text" name="bank_name"
+                   value="{{ payment_settings.bank_name }}">
+        </p>
+
+        <p>
+            <label>Account Number</label><br>
+            <input type="text" name="account_number"
+                   value="{{ payment_settings.account_number }}">
+        </p>
+
+        <p>
+            <label>IFSC Code</label><br>
+            <input type="text" name="ifsc_code"
+                   value="{{ payment_settings.ifsc_code }}">
+        </p>
+
+        <p>
+            <label>Branch Name</label><br>
+            <input type="text" name="branch_name"
+                   value="{{ payment_settings.branch_name }}">
+        </p>
+
+        <hr>
+
+        <h2>UPI Details</h2>
+
+        <p>
+            <label>UPI ID</label><br>
+            <input type="text" name="upi_id"
+                   value="{{ payment_settings.upi_id }}">
+        </p>
+
+        <p>
+            <label>Upload UPI QR Code</label><br>
+            <input type="file" name="qr_code" accept="image/*">
+        </p>
+
+        {% if payment_settings.qr_code %}
+            <p>Current QR Code:</p>
+            <img src="{{ payment_settings.qr_code.url }}"
+                 alt="Academy UPI QR Code" width="180">
+        {% endif %}
+
+        <p>
+            <label>Payment Instructions</label><br>
+            <textarea name="payment_instructions" rows="4">{{ payment_settings.payment_instructions }}</textarea>
+        </p>
+
+        <button type="submit">Save Payment Settings</button>
+    </form>
+
+    <p>
+        <a href="{% url 'principal_dashboard' %}">
+            Back to Principal Dashboard
+        </a>
+    </p>
+</section>
+{% endblock %}

@@ -10,6 +10,8 @@ from .models import (
     ExamRoutine,
     GalleryImage,
     FeePayment,
+    AcademyPaymentSettings,
+    BankTransferSubmission,
 )
 
 
@@ -69,6 +71,46 @@ class FeePaymentAdmin(admin.ModelAdmin):
         "paid_at",
     )
     ordering = ("-created_at",)
+
+
+@admin.register(AcademyPaymentSettings)
+class AcademyPaymentSettingsAdmin(admin.ModelAdmin):
+    list_display = (
+        "account_holder_name",
+        "bank_name",
+        "upi_id",
+        "updated_at",
+    )
+
+    def has_add_permission(self, request):
+        return (
+            super().has_add_permission(request)
+            and not AcademyPaymentSettings.objects.exists()
+        )
+
+
+@admin.register(BankTransferSubmission)
+class BankTransferSubmissionAdmin(admin.ModelAdmin):
+    list_display = (
+        "utr_number",
+        "fee_payment",
+        "status",
+        "submitted_at",
+        "reviewed_by",
+        "reviewed_at",
+    )
+    list_filter = ("status", "submitted_at")
+    search_fields = (
+        "utr_number",
+        "fee_payment__student__full_name",
+        "fee_payment__student__student_id",
+    )
+    readonly_fields = (
+        "submitted_at",
+        "reviewed_at",
+        "reviewed_by",
+    )
+    ordering = ("-submitted_at",)
 
 
 for model in [

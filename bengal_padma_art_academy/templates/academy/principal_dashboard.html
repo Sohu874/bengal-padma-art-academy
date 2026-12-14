@@ -6,29 +6,34 @@
 <section class="page-head">
     <span class="eyebrow">RESTRICTED ADMINISTRATION</span>
     <h1>Principal Dashboard</h1>
+
+    <p>
+        <a href="{% url 'principal_payment_settings' %}">
+            Manage Bank & UPI Payment Settings
+        </a>
+    </p>
+
     <p>
         Signed in as {{ request.user.username }}.
         <a href="/admin/">Open full content management</a>
     </p>
 </section>
 
+<!-- DASHBOARD STATISTICS -->
 <section class="section">
     <div class="stats">
         <div class="stat">
             <b>{{ students.count }}</b>
             <span>Admitted Students</span>
         </div>
-
         <div class="stat">
             <b>{{ applicants.count }}</b>
             <span>Recent Applications</span>
         </div>
-
         <div class="stat">
             <b>{{ paid_total }}</b>
             <span>Paid Fee Records</span>
         </div>
-
         <div class="stat">
             <b>{{ pending_total }}</b>
             <span>Pending Fee Records</span>
@@ -41,19 +46,12 @@
     <h2>Monthly Fee Management</h2>
 
     <div class="form-card compact">
-        <p>
-            Monthly tuition fee: <strong>₹200 per student</strong>
-        </p>
-
-        <p>
-            Admission fee: <strong>₹500 one-time</strong>
-        </p>
-
+        <p>Monthly tuition fee: <strong>₹200 per student</strong></p>
+        <p>Admission fee: <strong>₹500 one-time</strong></p>
         <p>
             This action creates the current month's pending fee
             for active students whose class start date has arrived.
-            Existing records for that month will not be duplicated
-            by this operation.
+            Existing records for that month will not be duplicated.
         </p>
 
         <form method="post" action="{% url 'generate_monthly_fees' %}">
@@ -103,7 +101,6 @@
                     {% endif %}
                 </td>
             </tr>
-
             {% empty %}
             <tr>
                 <td colspan="5">No applications yet.</td>
@@ -113,14 +110,106 @@
     </div>
 </section>
 
+<!-- BANK / UPI TRANSFER VERIFICATION -->
+<section class="section">
+    <h2>Bank / UPI Transfer Verification</h2>
+    <p>Verify student transaction references and payment screenshots before approving fees.</p>
+
+    {% for submission in bank_submissions %}
+    <div class="form-card compact">
+        <h3>{{ submission.fee_payment.student.full_name }}</h3>
+
+        <p>
+            <strong>Student ID:</strong>
+            {{ submission.fee_payment.student.student_id }}
+        </p>
+
+        <p>
+            <strong>Fee:</strong>
+            {{ submission.fee_payment.fee_type }}
+        </p>
+
+        <p>
+            <strong>Amount:</strong>
+            ₹{{ submission.fee_payment.amount }}
+        </p>
+
+        <p>
+            <strong>UTR / Transaction Reference:</strong>
+            {{ submission.utr_number }}
+        </p>
+
+        <p>
+            <strong>Student Note:</strong>
+            {{ submission.student_note|default:"No note" }}
+        </p>
+
+        <p>
+            <strong>Submitted:</strong>
+            {{ submission.submitted_at|date:"d M Y, h:i A" }}
+        </p>
+
+        <p>
+            <strong>Verification Status:</strong>
+            {{ submission.status }}
+        </p>
+
+        {% if submission.screenshot %}
+        <p><strong>Payment Screenshot:</strong></p>
+        <a href="{{ submission.screenshot.url }}" target="_blank">
+            View Uploaded Screenshot
+        </a>
+        {% else %}
+        <p>No screenshot uploaded.</p>
+        {% endif %}
+
+        {% if submission.status == 'Pending' %}
+        <form method="post"
+              action="{% url 'review_bank_transfer' submission.pk 'approve' %}">
+            {% csrf_token %}
+            <button class="btn" type="submit">
+                Approve Payment
+            </button>
+        </form>
+
+        <form method="post"
+              action="{% url 'review_bank_transfer' submission.pk 'reject' %}">
+            {% csrf_token %}
+
+            <p>
+                <label>Reason for rejection</label>
+                <textarea name="principal_note"
+                          rows="3"
+                          placeholder="Enter reason for rejection"></textarea>
+            </p>
+
+            <button class="mini danger" type="submit">
+                Reject Payment
+            </button>
+        </form>
+        {% else %}
+        <p><strong>Principal Note:</strong>
+            {{ submission.principal_note|default:"—" }}
+        </p>
+        <p><strong>Reviewed by:</strong>
+            {{ submission.reviewed_by.username|default:"—" }}
+        </p>
+        {% endif %}
+    </div>
+
+    {% empty %}
+    <div class="form-card">
+        <p>No bank transfer submissions received yet.</p>
+    </div>
+    {% endfor %}
+</section>
+
 <!-- OFFLINE PAYMENT -->
 <section class="section">
     <h2>Record Offline Payment</h2>
 
-    <form class="form-card compact"
-          method="post"
+    <form class="form-card compact" method="post"
           action="{% url 'offline_payment' %}">
-
         {% csrf_token %}
 
         <p>
@@ -144,14 +233,12 @@
 
         <p>
             <label>Amount (₹)</label>
-            <input type="number" name="amount"
-                   min="1" step="0.01" required>
+            <input type="number" name="amount" min="1" step="0.01" required>
         </p>
 
         <p>
             <label>Fee Period / Note</label>
-            <input name="period"
-                   placeholder="e.g. January 2027">
+            <input name="period" placeholder="e.g. January 2027">
         </p>
 
         <p>
@@ -164,9 +251,7 @@
             </select>
         </p>
 
-        <button class="btn" type="submit">
-            Mark as Paid
-        </button>
+        <button class="btn" type="submit">Mark as Paid</button>
     </form>
 </section>
 
@@ -191,18 +276,11 @@
                 <td>{{ s.full_name }}</td>
                 <td>{{ s.course }}</td>
                 <td>{{ s.phone }}</td>
+                <td>{{ s.class_start_date|default:"Not set" }}</td>
                 <td>
-                    {{ s.class_start_date|default:"Not set" }}
-                </td>
-                <td>
-                    {% if s.active %}
-                        Active
-                    {% else %}
-                        Inactive
-                    {% endif %}
+                    {% if s.active %}Active{% else %}Inactive{% endif %}
                 </td>
             </tr>
-
             {% empty %}
             <tr>
                 <td colspan="6">No admitted students yet.</td>
@@ -213,8 +291,8 @@
 
     <p>
         To set or change a student's class start date,
-        open the <a href="/admin/academy/student/">Student management</a>
-        section in Django administration.
+        open <a href="/admin/academy/student/">Student management</a>
+        in Django administration.
     </p>
 </section>
 
@@ -242,7 +320,6 @@
                 <td>{{ p.status }}</td>
                 <td>{{ p.receipt_no|default:"—" }}</td>
             </tr>
-
             {% empty %}
             <tr>
                 <td colspan="6">No payments yet.</td>

@@ -10,6 +10,7 @@
     <a href="{% url 'logout' %}">Log out</a>
 </section>
 
+<!-- FEE STRUCTURE -->
 <section class="section">
     <div class="section-head">
         <h2>Your Fee Structure</h2>
@@ -30,9 +31,61 @@
     </div>
 </section>
 
+<!-- BANK AND UPI PAYMENT DETAILS -->
+{% if payment_settings %}
+<section class="section">
+    <div class="section-head">
+        <h2>Academy Bank & UPI Payment Details</h2>
+        <p>Payment receiving details provided by the Principal.</p>
+    </div>
+
+    <div class="form-card">
+
+        {% if payment_settings.account_holder_name %}
+        <p><strong>Account Holder:</strong> {{ payment_settings.account_holder_name }}</p>
+        {% endif %}
+
+        {% if payment_settings.bank_name %}
+        <p><strong>Bank Name:</strong> {{ payment_settings.bank_name }}</p>
+        {% endif %}
+
+        {% if payment_settings.account_number %}
+        <p><strong>Account Number:</strong> {{ payment_settings.account_number }}</p>
+        {% endif %}
+
+        {% if payment_settings.ifsc_code %}
+        <p><strong>IFSC Code:</strong> {{ payment_settings.ifsc_code }}</p>
+        {% endif %}
+
+        {% if payment_settings.branch_name %}
+        <p><strong>Branch:</strong> {{ payment_settings.branch_name }}</p>
+        {% endif %}
+
+        {% if payment_settings.upi_id %}
+        <p><strong>UPI ID:</strong> {{ payment_settings.upi_id }}</p>
+        {% endif %}
+
+        {% if payment_settings.qr_code %}
+        <h3>Scan QR Code to Pay</h3>
+        <img src="{{ payment_settings.qr_code.url }}"
+             alt="Academy UPI QR Code"
+             width="220">
+        {% endif %}
+
+        {% if payment_settings.payment_instructions %}
+        <h3>Payment Instructions</h3>
+        <p>{{ payment_settings.payment_instructions|linebreaksbr }}</p>
+        {% endif %}
+
+    </div>
+</section>
+{% endif %}
+
+<!-- FEE RECORDS AND PAYMENT OPTIONS -->
 <section class="section">
     <div class="section-head">
         <h2>Your Fee Records</h2>
+        <p>Pay using online payment or bank/UPI transfer.</p>
     </div>
 
     <div class="table-wrap">
@@ -76,6 +129,89 @@
                     No fee records available yet.
                     Please contact the principal.
                 </td>
+            </tr>
+            {% endfor %}
+        </table>
+    </div>
+</section>
+
+<!-- BANK TRANSFER SUBMISSION -->
+<section class="section">
+    <div class="section-head">
+        <h2>Submit Bank / UPI Payment Proof</h2>
+        <p>
+            After transferring your fee, submit your transaction reference
+            number for verification by the Principal.
+        </p>
+    </div>
+
+    {% for p in payments %}
+        {% if p.status == 'Pending' %}
+        <div class="form-card">
+            <h3>{{ p.fee_type }} — ₹{{ p.amount }}</h3>
+            <p>Period: {{ p.period }}</p>
+
+            <form method="POST"
+                  action="{% url 'submit_bank_transfer' p.pk %}"
+                  enctype="multipart/form-data">
+
+                {% csrf_token %}
+
+                <label>UTR / Transaction Reference Number</label>
+                <input type="text"
+                       name="utr_number"
+                       maxlength="100"
+                       required
+                       placeholder="Enter your transaction reference">
+
+                <label>Payment Screenshot (Optional)</label>
+                <input type="file"
+                       name="screenshot"
+                       accept=".jpg,.jpeg,.png,.webp">
+
+                <label>Additional Note (Optional)</label>
+                <textarea name="student_note"
+                          rows="3"
+                          placeholder="Enter any payment details"></textarea>
+
+                <button type="submit">Submit Payment Proof</button>
+            </form>
+        </div>
+        {% endif %}
+    {% endfor %}
+</section>
+
+<!-- BANK TRANSFER HISTORY -->
+<section class="section">
+    <div class="section-head">
+        <h2>Bank Transfer Verification History</h2>
+    </div>
+
+    <div class="table-wrap">
+        <table>
+            <tr>
+                <th>UTR Number</th>
+                <th>Fee</th>
+                <th>Submitted</th>
+                <th>Verification Status</th>
+                <th>Principal Note</th>
+            </tr>
+
+            {% for submission in bank_submissions %}
+            <tr>
+                <td>{{ submission.utr_number }}</td>
+                <td>
+                    {{ submission.fee_payment.fee_type }}
+                    — ₹{{ submission.fee_payment.amount }}
+                </td>
+                <td>{{ submission.submitted_at|date:"d M Y, h:i A" }}</td>
+                <td>{{ submission.status }}</td>
+                <td>{{ submission.principal_note|default:"—" }}</td>
+            </tr>
+
+            {% empty %}
+            <tr>
+                <td colspan="5">No bank transfer submissions yet.</td>
             </tr>
             {% endfor %}
         </table>
