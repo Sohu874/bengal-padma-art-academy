@@ -6,23 +6,30 @@ pip install -r requirements.txt
 python manage.py collectstatic --no-input
 python manage.py migrate
 
-if [ -n "$DJANGO_SUPERUSER_PASSWORD" ]; then
-python manage.py shell -c '
+if [ -n "${DJANGO_SUPERUSER_PASSWORD:-}" ]; then
+python manage.py shell <<'PY'
 import os
 from django.contrib.auth import get_user_model
 
 User = get_user_model()
 username = "mrityunjoybhattacharjee"
+password = os.environ["DJANGO_SUPERUSER_PASSWORD"]
 email = os.environ.get("DJANGO_SUPERUSER_EMAIL", "")
 
-if not User.objects.filter(username=username).exists():
-    User.objects.create_superuser(
+user = User.objects.filter(username=username).first()
+
+if user is None:
+    user = User.objects.create_superuser(
         username=username,
         email=email,
-        password=os.environ["DJANGO_SUPERUSER_PASSWORD"]
+        password=password
     )
-    print("Principal account created.")
 else:
-    print("Principal account already exists.")
-'
+    user.set_password(password)
+    user.is_staff = True
+    user.is_superuser = True
+    user.save()
+
+print("Principal account password updated successfully.")
+PY
 fi
