@@ -32,28 +32,13 @@ jobs:
       - name: Check production database
         env:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          SECRET_KEY: ${{ secrets.SECRE
-
-T_KEY }}
+          SECRET_KEY: ${{ secrets.SECRET_KEY }}
           DEBUG: "False"
         run: python manage.py migrate --check
+
       - name: Verify monthly fee command
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          SECRET_KEY: ${{ secrets.SECRET_KEY }}
+          DEBUG: "False"
         run: python manage.py help generate_monthly_fees
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
