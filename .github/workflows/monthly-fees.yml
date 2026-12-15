@@ -4,7 +4,6 @@ name: Automatic Monthly Fee Generation
 on:
   schedule:
     - cron: "30 0 1 * *"
-  workflow_dispatch:
 
 permissions:
   contents: read
@@ -37,3 +36,4 @@ jobs:
           SECRET_KEY: ${{ secrets.SECRET_KEY }}
           DEBUG: "False"
         run: python manage.py generate_monthly_fees
+e.py generate_monthly_fees
