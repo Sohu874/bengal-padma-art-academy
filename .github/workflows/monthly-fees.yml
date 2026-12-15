@@ -36,4 +36,3 @@ jobs:
           SECRET_KEY: ${{ secrets.SECRET_KEY }}
           DEBUG: "False"
         run: python manage.py generate_monthly_fees
-e.py generate_monthly_fees
